@@ -1,0 +1,13 @@
+[Unit]
+Description=Restore Cynthia WireGuard peer and pause state
+Before=wg-quick@wg0.service
+After=local-fs.target
+PartOf=wg-quick@wg0.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/cynthia-wireguard --restore
+RemainAfterExit=yes
+
+[Install]
+RequiredBy=wg-quick@wg0.service
