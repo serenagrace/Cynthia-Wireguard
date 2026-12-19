@@ -296,6 +296,54 @@ def test_status_uses_real_cynthia_host_and_ipc(cynthia_host, cynthia_ipc):
     asyncio.run(run())
 
 
+@pytest.mark.parametrize(
+    "operation,arguments,payload",
+    [
+        (
+            "add",
+            {"name": "Phone", "public_key": PUBLIC},
+            {"operation": "add", "name": "Phone", "public_key": PUBLIC},
+        ),
+        (
+            "remove",
+            {"name": "Phone", "confirm": True},
+            {"operation": "remove", "name": "Phone", "confirmed": True},
+        ),
+        ("remove", {"name": "Phone", "confirm": False}, None),
+    ],
+)
+def test_peer_commands_use_real_host_ipc(
+    cynthia_host, cynthia_ipc, operation, arguments, payload
+):
+    async def run():
+        daemon = WireGuardDaemon.__new__(WireGuardDaemon)
+        daemon._request = AsyncMock(
+            return_value={"ok": True, "result": {"address": "10.77.0.2"}}
+        )
+        async with cynthia_host({"bot": {"owner": "1"}}) as bot:
+            _, errors = await bot.tree.load_commands()
+            assert not errors
+            command = bot.tree.get_command("wireguard").get_command(operation)
+            async with cynthia_ipc(bot, {"WireGuardDaemon": daemon.operations}):
+                event = interaction(None)
+                event.client = bot
+                await command.callback(event, **arguments)
+                if payload is None:
+                    daemon._request.assert_not_awaited()
+                    assert (
+                        "Confirm"
+                        in event.followup.send.await_args.kwargs["embed"].description
+                    )
+                else:
+                    daemon._request.assert_awaited_once_with(payload)
+                    assert (
+                        "Device"
+                        in event.followup.send.await_args.kwargs["embed"].description
+                    )
+
+    asyncio.run(run())
+
+
 def test_commands_survive_host_startup_and_reload(cynthia_host):
     async def run():
         async with cynthia_host({"bot": {"owner": "1"}}) as bot:

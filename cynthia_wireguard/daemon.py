@@ -62,16 +62,16 @@ class WireGuardDaemon(ServiceDaemon):
     async def status(self):
         return await self._request({"operation": "status"})
 
-    async def add(self, name, public_key):
+    async def add(self, device_name, public_key):
         return await self._request(
-            {"operation": "add", "name": name, "public_key": public_key}
+            {"operation": "add", "name": device_name, "public_key": public_key}
         )
 
-    async def remove(self, name, confirmed=False):
+    async def remove(self, device_name, confirmed=False):
         if confirmed is not True:
             return {"ok": False, "error": "Confirm device removal."}
         return await self._request(
-            {"operation": "remove", "name": name, "confirmed": True}
+            {"operation": "remove", "name": device_name, "confirmed": True}
         )
 
     async def control(self, action, confirmed=False):

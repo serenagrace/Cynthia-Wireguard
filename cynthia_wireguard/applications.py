@@ -89,7 +89,7 @@ async def add(
     public_key: str,
 ):
     await interaction.response.defer(thinking=True, ephemeral=True)
-    result = await call(interaction, "add", name=name, public_key=public_key)
+    result = await call(interaction, "add", device_name=name, public_key=public_key)
     address = result.get("result", {}).get("address")
     await respond(interaction, result, f"Device added. VPN address: {address}/32.")
 
@@ -102,7 +102,7 @@ async def remove(
     confirm: bool,
 ):
     await interaction.response.defer(thinking=True, ephemeral=True)
-    result = await call(interaction, "remove", name=name, confirmed=confirm)
+    result = await call(interaction, "remove", device_name=name, confirmed=confirm)
     await respond(interaction, result, "Device removed.")
 
 
