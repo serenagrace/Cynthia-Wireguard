@@ -9,8 +9,8 @@ import pytest
 from cynthia.utils.ipc import DaemonUnavailable
 from host_support import cynthia_host, cynthia_ipc
 
+from cynthia_wireguard import applications
 from cynthia_wireguard import privileged as helper
-from cynthia_wireguard.cog import WireGuardCog
 from cynthia_wireguard.daemon import WireGuardDaemon
 
 PUBLIC = base64.b64encode(b"a" * 32).decode()
@@ -260,7 +260,7 @@ def test_daemon_sends_only_json_to_fixed_helper(monkeypatch):
     assert calls == [{"operation": "add", "name": "Phone", "public_key": PUBLIC}]
 
 
-def test_cog_uses_real_cynthia_host_and_ipc(cynthia_host, cynthia_ipc):
+def test_status_uses_real_cynthia_host_and_ipc(cynthia_host, cynthia_ipc):
     async def run():
         daemon = WireGuardDaemon.__new__(WireGuardDaemon)
         daemon._request = AsyncMock(
@@ -288,7 +288,7 @@ def test_cog_uses_real_cynthia_host_and_ipc(cynthia_host, cynthia_ipc):
                     response=SimpleNamespace(defer=AsyncMock()),
                     followup=SimpleNamespace(send=AsyncMock()),
                 )
-                await WireGuardCog.status.callback(WireGuardCog(), event, 1)
+                await applications.status.callback(event, 1)
                 assert (
                     "wg0" in event.followup.send.await_args.kwargs["embed"].description
                 )
@@ -296,14 +296,44 @@ def test_cog_uses_real_cynthia_host_and_ipc(cynthia_host, cynthia_ipc):
     asyncio.run(run())
 
 
+def test_commands_survive_host_startup_and_reload(cynthia_host):
+    async def run():
+        async with cynthia_host({"bot": {"owner": "1"}}) as bot:
+            await bot.load_cogs()
+            for _ in range(2):
+                _, errors = await bot.tree.load_commands()
+                assert not errors
+                group = bot.tree.get_command("wireguard")
+                assert group is not None
+                assert {command.name for command in group.commands} == {
+                    "status",
+                    "add",
+                    "remove",
+                    "control",
+                }
+                event = interaction(
+                    AsyncMock(return_value={"ok": False, "error": "offline"})
+                )
+                await group.get_command("status").callback(event, 1)
+                event.client.dman.request.assert_awaited_once_with(
+                    "WireGuardDaemon", "status", timeout=45
+                )
+                event.user.id = 2
+                for command in group.commands:
+                    with pytest.raises(Exception, match="bot owner"):
+                        await command.checks[0](event)
+
+    asyncio.run(run())
+
+
 def test_owner_only_and_unavailable_daemon():
     event = interaction(AsyncMock(side_effect=DaemonUnavailable("private detail")))
-    asyncio.run(WireGuardCog.status.callback(WireGuardCog(), event, 1))
+    asyncio.run(applications.status.callback(event, 1))
     assert (
         "private detail"
         not in event.followup.send.await_args.kwargs["embed"].description
     )
     event.user.id = 2
-    for command in WireGuardCog.wireguard.commands:
+    for command in applications.wireguard.commands:
         with pytest.raises(Exception, match="bot owner"):
             asyncio.run(command.checks[0](event))
